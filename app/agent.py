@@ -1,4 +1,4 @@
-"""A small LangGraph tool-calling agent.
+"""The LangGraph agent that quizzes you on a lecture.
 
 Graph:  START -> agent -> (tool call?) -> tools -> agent -> ... -> END
 The 'agent' node asks the LLM what to do. If the LLM asks for a tool, the
@@ -7,18 +7,24 @@ answers without a tool call, the graph ends.
 """
 import os
 
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from app.tools import TOOLS
 
-SYSTEM_PROMPT = (
-    "You are an insurance support assistant. Use the tools for policy lookups, "
-    "premium estimates and document checklists. Never guess policy data: if a tool "
-    "returns an error, tell the user. Keep answers short."
-)
+SYSTEM_PROMPT = """You help people learn from YouTube lectures by quizzing them.
+
+- When the user shares a link (or says "sample"), call load_transcript first.
+- Only ask about things that are actually in the transcript. Read the part
+  you're asking about with read_transcript or search_transcript first.
+- Ask one question at a time and wait for the answer. Mix multiple choice
+  and short answers. Don't give the answer away in the question.
+- When they answer, say if it's right, explain briefly, and point to the
+  moment in the lecture as [m:ss]. Then call record_answer.
+- If they ask something the lecture doesn't cover, say so instead of guessing.
+- Keep replies short. The video id is in the load_transcript result; reuse it."""
 
 
 def build_llm():
@@ -46,11 +52,15 @@ def build_graph(llm):
 
 
 def run_agent(graph, message: str, thread_id: str = "default") -> dict:
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 10}
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 16}
     result = graph.invoke({"messages": [("user", message)]}, config)
+    messages = result["messages"]
+    # messages has the whole thread (because of MemorySaver), so only look at
+    # what came after the latest user message
+    last_user = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
     tools_called = [
         call["name"]
-        for m in result["messages"]
+        for m in messages[last_user + 1:]
         for call in (getattr(m, "tool_calls", None) or [])
     ]
-    return {"reply": result["messages"][-1].content, "tools_called": tools_called}
+    return {"reply": messages[-1].content, "tools_called": tools_called}

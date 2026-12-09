@@ -1,0 +1,157 @@
+{
+ "title": "HTTP caching explained (demo lecture)",
+ "lines": [
+  {
+   "start": 0.0,
+   "text": "Hi everyone, today we're looking at HTTP caching and why it makes websites feel fast."
+  },
+  {
+   "start": 12.5,
+   "text": "The basic idea is simple: if the browser already has a copy of a file, it shouldn't download it again."
+  },
+  {
+   "start": 25.0,
+   "text": "Every time a page loads, the browser might ask for HTML, CSS, JavaScript, images and fonts."
+  },
+  {
+   "start": 37.5,
+   "text": "Without caching, each of those is a full round trip to the server, every single time."
+  },
+  {
+   "start": 50.0,
+   "text": "So caching saves bandwidth, it saves server load, and most importantly it saves the user time."
+  },
+  {
+   "start": 62.5,
+   "text": "There are two big places where caching happens: the browser cache and shared caches like a CDN."
+  },
+  {
+   "start": 75.0,
+   "text": "The browser cache is private, it only stores things for one user on one device."
+  },
+  {
+   "start": 87.5,
+   "text": "A CDN, or content delivery network, is a shared cache that sits between many users and your server."
+  },
+  {
+   "start": 100.0,
+   "text": "The server controls all of this using response headers, and the main one is Cache-Control."
+  },
+  {
+   "start": 112.5,
+   "text": "Cache-Control max-age tells the cache how many seconds the response stays fresh."
+  },
+  {
+   "start": 125.0,
+   "text": "For example, max-age=3600 means the copy is fresh for one hour and can be used without asking the server."
+  },
+  {
+   "start": 137.5,
+   "text": "While a response is fresh, the browser doesn't even send a request, which is the fastest case."
+  },
+  {
+   "start": 150.0,
+   "text": "Once it goes stale, the browser has to check with the server before using it again. That check is called revalidation."
+  },
+  {
+   "start": 162.5,
+   "text": "Revalidation uses validators. The two common validators are ETag and Last-Modified."
+  },
+  {
+   "start": 175.0,
+   "text": "An ETag is like a fingerprint of the file, usually a hash of its contents."
+  },
+  {
+   "start": 187.5,
+   "text": "When the browser revalidates, it sends the ETag back in an If-None-Match header."
+  },
+  {
+   "start": 200.0,
+   "text": "If the file hasn't changed, the server replies 304 Not Modified with no body."
+  },
+  {
+   "start": 212.5,
+   "text": "A 304 is cheap: one small round trip, but no need to download the file again."
+  },
+  {
+   "start": 225.0,
+   "text": "If the file did change, the server just sends a normal 200 with the new content and a new ETag."
+  },
+  {
+   "start": 237.5,
+   "text": "Last-Modified works the same way, but with a date, and the browser sends If-Modified-Since."
+  },
+  {
+   "start": 250.0,
+   "text": "ETags are usually more precise, because dates only have one-second resolution."
+  },
+  {
+   "start": 262.5,
+   "text": "Now, a few Cache-Control values that people often mix up."
+  },
+  {
+   "start": 275.0,
+   "text": "no-cache does not mean don't cache. It means you can store it, but you must revalidate every time before using it."
+  },
+  {
+   "start": 287.5,
+   "text": "no-store is the one that really means don't keep a copy at all. Use it for sensitive data like bank pages."
+  },
+  {
+   "start": 300.0,
+   "text": "private means only the browser may cache it, not a shared cache like a CDN. Good for pages with user data."
+  },
+  {
+   "start": 312.5,
+   "text": "public means shared caches are allowed to store it too."
+  },
+  {
+   "start": 325.0,
+   "text": "So how do real sites cache JavaScript and CSS for a long time but still ship updates?"
+  },
+  {
+   "start": 337.5,
+   "text": "The trick is called cache busting, using fingerprinted file names."
+  },
+  {
+   "start": 350.0,
+   "text": "Your build tool puts a hash in the file name, like app.3f9a2c.js."
+  },
+  {
+   "start": 362.5,
+   "text": "Those files get Cache-Control max-age of a year and the immutable flag, because that exact name never changes."
+  },
+  {
+   "start": 375.0,
+   "text": "When you change the code, the hash changes, so the HTML points to a brand new URL."
+  },
+  {
+   "start": 387.5,
+   "text": "The HTML itself is usually served with no-cache, so the browser always checks for the newest version."
+  },
+  {
+   "start": 400.0,
+   "text": "This combo, short-lived HTML and long-lived hashed assets, is what most modern frameworks do by default."
+  },
+  {
+   "start": 412.5,
+   "text": "One last header worth knowing is Vary. It tells caches the response depends on a request header, like Accept-Encoding."
+  },
+  {
+   "start": 425.0,
+   "text": "Common mistakes: caching HTML for too long so users don't see updates, and caching private data on a CDN."
+  },
+  {
+   "start": 437.5,
+   "text": "To debug, open the Network tab in dev tools and look at the Size column. It says memory cache or disk cache when the file came from the cache."
+  },
+  {
+   "start": 450.0,
+   "text": "To sum up: max-age for freshness, ETags and 304s for revalidation, no-store for sensitive stuff, and hashed file names for assets."
+  },
+  {
+   "start": 462.5,
+   "text": "That's it for today. Next time we'll look at service workers and caching for offline apps."
+  }
+ ]
+}

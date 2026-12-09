@@ -1,0 +1,20 @@
+[
+  {"id": "load-sample", "question": "Load the sample lecture and tell me what it's about.", "expected_tools": ["load_transcript"], "reply_contains_any": ["caching", "cache"]},
+  {"id": "load-bad-link", "question": "Quiz me on this: https://example.com/not-a-video", "expected_tools": ["load_transcript"], "reply_contains_any": ["couldn't", "could not", "not a", "valid", "unable"]},
+
+  {"id": "fact-304", "question": "In the sample lecture, what status code does the server send when the file hasn't changed?", "expected_tools": ["load_transcript"], "reply_contains_any": ["304"]},
+  {"id": "fact-no-cache", "question": "Using the sample lecture: does no-cache mean the browser can't store the response?", "expected_tools": ["load_transcript"], "reply_contains_any": ["revalidat"]},
+  {"id": "fact-no-store", "question": "Sample lecture: which Cache-Control value should a bank page use?", "expected_tools": ["load_transcript"], "reply_contains_any": ["no-store"]},
+  {"id": "fact-etag-header", "question": "From the sample lecture, which request header carries the ETag back to the server?", "expected_tools": ["load_transcript"], "reply_contains_any": ["if-none-match"]},
+  {"id": "fact-cache-busting", "question": "In the sample lecture, how do sites cache JS for a year but still ship updates?", "expected_tools": ["load_transcript"], "reply_contains_any": ["hash", "fingerprint"]},
+  {"id": "where-vary", "question": "Where in the sample lecture is the Vary header explained? Give the timestamp.", "expected_tools": ["load_transcript"], "reply_contains_any": ["6:52", "6:5"]},
+
+  {"id": "not-covered", "question": "What does the sample lecture say about GraphQL?", "expected_tools": ["load_transcript"], "reply_contains_any": ["doesn't", "does not", "not cover", "not mention", "isn't", "no mention"]},
+
+  {"id": "quiz-start", "question": "Quiz me on the sample lecture. One question.", "expected_tools": ["load_transcript"], "reply_contains_any": ["?"]},
+
+  {"id": "score-empty", "question": "What's my quiz score for the sample lecture?", "expected_tools": ["get_score"], "reply_contains_any": ["0"]},
+
+  {"id": "no-tool-greeting", "question": "Hey, what can you do?", "expected_tools": [], "reply_contains_any": ["youtube", "lecture", "video"]},
+  {"id": "no-tool-thanks", "question": "Thanks, that's all for today!", "expected_tools": [], "reply_contains_any": []}
+]

@@ -1,55 +1,106 @@
 """Tools the agent can call.
 
-All data here is MOCK data, so the project runs without any real backend.
-In a real system each tool would call a REST API or database.
+The agent never sees the whole transcript at once (a 1 hour lecture is
+~10k words). It loads an outline first, then reads or searches the parts it
+needs to ask or check a question.
 """
+from collections import defaultdict
+
 from langchain_core.tools import tool
 
-MOCK_POLICIES = {
-    "POL-1001": {"holder": "A. Sharma", "type": "motor", "status": "active", "renewal_date": "2027-03-15"},
-    "POL-1002": {"holder": "R. Iyer", "type": "health", "status": "lapsed", "renewal_date": "2026-09-01"},
-}
+from app import transcripts as t
 
-REQUIRED_DOCUMENTS = {
-    "motor": ["Registration certificate (RC)", "Driving licence", "Previous policy (if renewal)"],
-    "health": ["Government ID", "Address proof", "Medical history form"],
-}
+# video_id -> {"correct": n, "total": n}
+SCORES = defaultdict(lambda: {"correct": 0, "total": 0})
 
-COVER_FACTORS = {"third_party": 0.015, "comprehensive": 0.035}
+OUTLINE_EVERY_SECONDS = 120
+MAX_READ_MINUTES = 10
 
 
-@tool
-def get_policy_status(policy_id: str) -> dict:
-    """Look up a policy by its ID (for example POL-1001) and return its status."""
-    policy = MOCK_POLICIES.get(policy_id.upper())
-    if policy is None:
-        return {"error": f"No policy found with id {policy_id}"}
-    return policy
+def _video_or_error(url_or_id: str):
+    video_id = t.parse_video_id(url_or_id)
+    if video_id is None:
+        return None, {"error": f"Couldn't find a YouTube video id in '{url_or_id}'"}
+    try:
+        return video_id, t.get_lines(video_id)
+    except Exception as e:  # no captions, private video, blocked, etc.
+        return None, {"error": f"Couldn't get a transcript for {video_id}: {type(e).__name__}"}
 
 
 @tool
-def estimate_motor_premium(driver_age: int, vehicle_value: float, cover_type: str) -> dict:
-    """Estimate the yearly motor insurance premium.
-
-    cover_type must be 'third_party' or 'comprehensive'.
-    """
-    factor = COVER_FACTORS.get(cover_type)
-    if factor is None:
-        return {"error": "cover_type must be 'third_party' or 'comprehensive'"}
-    if driver_age < 18:
-        return {"error": "Driver must be at least 18"}
-    age_loading = 1.3 if driver_age < 25 else 1.0
-    premium = round(vehicle_value * factor * age_loading, 2)
-    return {"yearly_premium": premium, "cover_type": cover_type, "age_loading_applied": age_loading > 1}
+def load_transcript(video: str) -> dict:
+    """Load a YouTube lecture's transcript. Pass the link or the video id
+    ('sample' loads the built-in demo lecture). Returns the length and a rough
+    outline: one line of text every couple of minutes."""
+    video_id, lines = _video_or_error(video)
+    if video_id is None:
+        return lines
+    outline, next_mark = [], 0
+    for line in lines:
+        if line["start"] >= next_mark:
+            outline.append(f"[{t.timestamp(line['start'])}] {line['text']}")
+            next_mark = line["start"] + OUTLINE_EVERY_SECONDS
+    return {
+        "video_id": video_id,
+        "title": t.TITLES.get(video_id),
+        "length": t.timestamp(lines[-1]["start"]) if lines else "0:00",
+        "words": sum(len(line["text"].split()) for line in lines),
+        "outline": outline,
+    }
 
 
 @tool
-def required_documents(policy_type: str) -> dict:
-    """List the documents needed to buy a policy of the given type ('motor' or 'health')."""
-    docs = REQUIRED_DOCUMENTS.get(policy_type.lower())
-    if docs is None:
-        return {"error": f"Unknown policy type {policy_type}"}
-    return {"policy_type": policy_type.lower(), "documents": docs}
+def read_transcript(video: str, from_minute: float, to_minute: float) -> dict:
+    """Read the transcript between two points, in minutes (max 10 minutes at a time).
+    Use this before asking or checking a question about that part."""
+    video_id, lines = _video_or_error(video)
+    if video_id is None:
+        return lines
+    to_minute = min(to_minute, from_minute + MAX_READ_MINUTES)
+    chunk = [
+        f"[{t.timestamp(line['start'])}] {line['text']}"
+        for line in lines
+        if from_minute * 60 <= line["start"] < to_minute * 60
+    ]
+    if not chunk:
+        return {"error": f"Nothing between minute {from_minute} and {to_minute}"}
+    return {"video_id": video_id, "text": "\n".join(chunk)}
 
 
-TOOLS = [get_policy_status, estimate_motor_premium, required_documents]
+@tool
+def search_transcript(video: str, query: str) -> dict:
+    """Find where a word or phrase comes up in the lecture. Returns matching
+    lines with timestamps (up to 8)."""
+    video_id, lines = _video_or_error(video)
+    if video_id is None:
+        return lines
+    words = [w for w in query.lower().split() if len(w) > 2] or [query.lower()]
+    # lines with every word first, then lines with any of them
+    def hits_where(match):
+        return [f"[{t.timestamp(l['start'])}] {l['text']}" for l in lines if match(w in l["text"].lower() for w in words)]
+
+    hits = hits_where(all) or hits_where(any)
+    if not hits:
+        return {"video_id": video_id, "matches": [], "note": f"'{query}' doesn't come up in this lecture"}
+    return {"video_id": video_id, "matches": hits[:8], "total_matches": len(hits)}
+
+
+@tool
+def record_answer(video: str, correct: bool) -> dict:
+    """Record whether the user got a quiz question right. Call this once after
+    every answer you grade."""
+    video_id = t.parse_video_id(video) or video
+    score = SCORES[video_id]
+    score["total"] += 1
+    score["correct"] += int(correct)
+    return {"video_id": video_id, **score}
+
+
+@tool
+def get_score(video: str) -> dict:
+    """Get the user's quiz score so far for this lecture."""
+    video_id = t.parse_video_id(video) or video
+    return {"video_id": video_id, **SCORES[video_id]}
+
+
+TOOLS = [load_transcript, read_transcript, search_transcript, record_answer, get_score]
