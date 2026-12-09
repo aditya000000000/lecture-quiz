@@ -81,12 +81,3 @@ python -m evals.run_eval --verbose  # shows every reply
 ```
 
 It's fine for the agent to call extra tools (reading or searching before answering is good), but it has to call the ones listed. Questions that need no tool fail if it calls one.
-
-## What's missing
-
-- Transcripts, chats and scores are all in memory, so a restart loses them. Scores are per video, not per user.
-- Only works for videos with captions. No audio transcription.
-- No auth, rate limiting or streaming.
-- YouTube sometimes blocks transcript requests from cloud servers, so deploying it would need a proxy.
-
-Things I want to add: spaced repetition (bring back the questions I got wrong a few days later), streaming replies, and storing scores in SQLite.
