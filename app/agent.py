@@ -27,9 +27,22 @@ SYSTEM_PROMPT = """You help people learn from YouTube lectures by quizzing them.
 - Keep replies short. The video id is in the load_transcript result; reuse it."""
 
 
+def has_api_key() -> bool:
+    """True if there's an OpenAI key that isn't the placeholder from .env.example."""
+    from dotenv import load_dotenv
+
+    load_dotenv(override=True)
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    return bool(key) and key != "your-key-here"
+
+
 def build_llm():
-    """Create the real LLM. Needs OPENAI_API_KEY in the environment."""
+    """Create the real LLM. Needs OPENAI_API_KEY, either exported or in .env."""
+    from dotenv import load_dotenv
     from langchain_openai import ChatOpenAI
+
+    # read .env here rather than at import, so adding or fixing the key later works without a restart
+    load_dotenv(override=True)
 
     return ChatOpenAI(model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), temperature=0)
 

@@ -6,3 +6,4 @@ uvicorn
 pytest
 httpx
 youtube-transcript-api
+python-dotenv

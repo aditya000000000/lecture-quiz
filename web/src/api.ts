@@ -5,6 +5,27 @@ export type ChatResponse = {
 
 export type Score = { correct: number; total: number };
 
+// the server sends one of these codes when the model can't be used (see app/api.py)
+export type ErrorCode = "no_key" | "bad_key" | "no_credit" | "rate_limited" | "offline" | "server_down" | "unknown";
+
+const ERROR_TEXT: Record<ErrorCode, string> = {
+  no_key: "The server has no OpenAI key yet.",
+  bad_key: "OpenAI didn't accept the key.",
+  no_credit: "The OpenAI account is out of credit.",
+  rate_limited: "OpenAI is busy. Give it a few seconds and try again.",
+  offline: "Couldn't reach OpenAI. Check your internet connection.",
+  server_down: "Can't reach the quiz server. Is uvicorn running on port 8000?",
+  unknown: "Something went wrong on the server. The uvicorn terminal will have the details.",
+};
+
+export class ChatError extends Error {
+  code: ErrorCode;
+  constructor(code: ErrorCode) {
+    super(ERROR_TEXT[code]);
+    this.code = code;
+  }
+}
+
 export async function sendMessage(message: string, threadId: string): Promise<ChatResponse> {
   const res = await fetch("/chat", {
     method: "POST",
@@ -13,11 +34,10 @@ export async function sendMessage(message: string, threadId: string): Promise<Ch
   });
 
   if (!res.ok) {
-    // a 500 here is almost always a missing or wrong OPENAI_API_KEY on the server
-    if (res.status >= 500) {
-      throw new Error("The server couldn't reach the model. Check that OPENAI_API_KEY is set where uvicorn is running.");
-    }
-    throw new Error(`Request failed (${res.status})`);
+    const body = await res.json().catch(() => null);
+    if (body?.error && body.error in ERROR_TEXT) throw new ChatError(body.error);
+    // vite answers with an empty 5xx when it can't reach the backend at all
+    throw new ChatError(res.status >= 500 && !body ? "server_down" : "unknown");
   }
   return res.json();
 }
@@ -31,12 +51,16 @@ export async function getScore(videoId: string): Promise<Score | null> {
   }
 }
 
-export async function isServerUp(): Promise<boolean> {
+export type Health = { up: boolean; hasKey: boolean };
+
+export async function getHealth(): Promise<Health> {
   try {
     const res = await fetch("/health");
-    return res.ok;
+    if (!res.ok) return { up: false, hasKey: false };
+    const body = await res.json();
+    return { up: true, hasKey: body.has_key !== false };
   } catch {
-    return false;
+    return { up: false, hasKey: false };
   }
 }
 
